@@ -9,18 +9,20 @@
 html,body{margin:0;background:#1b0c1b;overflow-x:hidden}
 canvas{position:fixed;top:0;left:0;width:100%;height:100vh;height:100lvh;pointer-events:none}
 body{touch-action:pan-y}
-#yol{height:550vh}
+html{scroll-snap-type:y mandatory}
+section{height:100vh;height:100lvh;scroll-snap-align:start;scroll-snap-stop:always}
 </style></head><body>
 <canvas id="arka"></canvas>
 <canvas id="c" role="img" aria-label="Harflerden oluşan mavi, beyaz ve pembe çiçek buketi; kaydırdıkça ortaya çıkar"></canvas>
 <canvas id="on"></canvas>
-<div id="yol"></div>
+<div id="yol"><section></section><section></section><section></section><section></section><section></section><section></section><section></section><section></section></div>
 <script>
 // Kendine göre değiştir
 const ETIKET = "senin için";
 const MESAJ  = "iyi ki varsın";
 // kaydırırken üstte beliren satırlar: [başlangıç, bitiş, yazı]
-const SATIRLAR = [[.10,.34,"bazı duygular"],[.38,.62,"yavaş yavaş açar"],[.66,.88,"tıpkı çiçekler gibi"]];
+const SATIRLAR = [[.08,.36,"bazı duygular"],[.37,.645,"yavaş yavaş açar"],[.655,.93,"tıpkı çiçekler gibi"]];
+const ASAMA_SURESI = 2.4; // her aşamanın saniyesi; büyütürsen yavaşlar
 const HARFLER = "seniniçinbirbuket";
 
 let tohum=7;const r=()=>(tohum=(tohum*16807)%2147483647)/2147483647;
@@ -41,7 +43,10 @@ function yuzey(n,f,merkez,egX,egZ,renk){
 const X=px=>(px-700)*.45, Y=py=>(py-390)*.49-75;
 const kar=(a,b,t)=>karisim(a,b,Math.max(0,Math.min(1,t)));
 let asama=0,kat=0;
-const nokta=(x,y,z,renk,boy)=>{ekle(x,y,z,renk,boy);const p=P[P.length-1];p.g=asama+r()*.11;p.kat=kat};
+// duraklar: kâğıt | yeşillik | kırmızı+mavi | beyaz | pembe | kalanlar+sarma | kurdele
+const DURAK=[[0,0],[.14,.14],[.28,.40],[.52,.52],[.64,.70],[.74,.80],[.86,.86]];
+const zaman=(as,rast)=>{const i=DURAK.findIndex(d=>as<=d[1]+1e-6),[a,b]=DURAK[i];return i+(as-a+rast*.11)/(b-a+.11)*.62};
+const nokta=(x,y,z,renk,boy)=>{ekle(x,y,z,renk,boy);const p=P[P.length-1];p.g=zaman(asama,r());p.kat=kat};
 
 function cicek(px,py,pr,z,tip,ex,ey){
   const R=pr*.46,m=[X(px),Y(py),z],bas0=r()*TAU;
@@ -158,7 +163,7 @@ vec4 yer(vec3 p){float c=cos(aci),s=sin(aci),x=p.x*c+p.z*s,z=p.z*c-p.x*s,f=900./
  vec2 q=(merkez+vec2(x,p.y)*f*S)/ekran*2.-1.;return vec4(q.x,-q.y,clamp(-z/700.,-.99,.99),f);}`;
 const pH=program(ORTAK+`attribute vec3 hedef,dagin,renk;attribute vec3 bilgi;uniform float ilerleme,kalite;
 varying vec3 vR;varying float vA,vH;
-void main(){float k=clamp((ilerleme-bilgi.x)/.11,0.,1.),e=1.-pow(1.-k,3.);
+void main(){float k=clamp((ilerleme-bilgi.x)/.38,0.,1.),e=1.-pow(1.-k,3.);
  vec4 q=yer(mix(dagin,hedef,e));gl_Position=k>0.?vec4(q.xyz,1.):vec4(2.,2.,2.,1.);
  gl_PointSize=bilgi.y*q.w*S*1.12*kalite;vA=k;vH=bilgi.z;
  vR=renk*clamp(.86-q.z*2.,.62,1.);}`,
@@ -227,7 +232,7 @@ function buket(aci,ilerleme){
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   const kagitlar=l=>{gl.useProgram(pK);gl.disable(gl.DEPTH_TEST);
     gl.uniform2f(uK.ekran,W,H);gl.uniform2f(uK.merkez,cx,cy);gl.uniform1f(uK.S,S);gl.uniform1f(uK.aci,aci);
-    for(const q of l){const a=Math.min(1,Math.max(0,(ilerleme-q.g)/.11));if(!a)continue;
+    for(const q of l){const a=Math.min(1,Math.max(0,(ilerleme-zaman(q.g,0))/.38));if(!a)continue;
       gl.uniform1f(uK.a,a*q.a);bagla(pK,q.b,[['hedef',3],['renk',3]]);gl.drawArrays(gl.TRIANGLES,0,q.n)}};
   const harfler=k=>{gl.useProgram(pH);gl.enable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniform2f(uH.ekran,W,H);gl.uniform2f(uH.merkez,cx,cy);gl.uniform1f(uH.S,S);gl.uniform1f(uH.aci,aci);
@@ -241,9 +246,12 @@ function ciz(simdi){
   const fark=simdi-once;once=simdi;
   if(fark<250&&++sayac>30){yavas+=fark>24?1:-1;if(yavas<0)yavas=0;
     if(yavas>25&&kalite>1){kalite=Math.max(1,kalite-.5);yavas=0;boyut(true)}}
-  const s=simdi/1000,yol=document.documentElement.scrollHeight-innerHeight;
-  const hedef=yol>0?Math.max(0,Math.min(1,scrollY/yol)):1;
-  akici+=(hedef-akici)*(azHareket?1:1-Math.exp(-Math.min(fark,100)*.0056));
+  const s=simdi/1000;
+  const hedef=Math.max(0,Math.min(1,Math.floor(scrollY/H+.7)/7));
+  const dt=Math.min(fark,100)/1000,hiz=dt/(7*ASAMA_SURESI);
+  if(azHareket)akici=hedef;   // aşamalar sırayla, sabit hızda oynar; geri sarma daha hızlı
+  else akici+=Math.max(-hiz*4,Math.min(hiz,(hedef-akici)*(1-Math.exp(-dt*9))));
+  if(Math.abs(hedef-akici)<.0008)akici=hedef;
   const cx=W/2,cy=H*.49;
 
   g=ag;g.globalAlpha=1;g.fillStyle='#1b0c1b';g.fillRect(0,0,W,H);
@@ -253,12 +261,15 @@ function ciz(simdi){
     const q=p.b*S*2.2;g.drawImage(BUGU,p.x*W-q,p.y*H-q,q*2,q*2)}
   tacCiz(s,false);
 
-  buket((azHareket?0:Math.sin(s*.4)*.22)+elle+(1-akici)*.5,akici*1.08);
+  buket((azHareket?0:Math.sin(s*.4)*.22)+elle+(1-akici)*.5,akici*7);
 
   g=og;g.globalAlpha=1;g.clearRect(0,0,W,H);tacCiz(s,true);
   g.fillStyle='#ffeef0';g.textAlign='center';g.textBaseline='middle';
   for(const[b,e,y]of SATIRLAR){const o=Math.min(1,(akici-b)/.06,(e-akici)/.06);
     if(o>0){g.globalAlpha=o;g.font=`${Math.max(30,42*S)}px ${YAZI}`;g.fillText(y,cx,H*.09+(1-o)*8)}}
+  // aşama bitince: devamı var oku
+  if(akici>.01&&akici<.99&&Math.abs(hedef-akici)<.004){g.globalAlpha=.55+.3*Math.sin(s*3);g.strokeStyle='#ffeef0';g.lineWidth=2;g.lineCap='round';
+    const y=Math.min(innerHeight-34,H-34)+(azHareket?0:Math.sin(s*3)*4);g.beginPath();g.moveTo(cx-10,y-5);g.lineTo(cx,y+5);g.lineTo(cx+10,y-5);g.stroke()}
   const ipucu=Math.max(0,1-akici*14);
   if(ipucu){g.globalAlpha=ipucu;g.fillStyle='#e8f4fb';g.textAlign='center';g.textBaseline='middle';
     g.font=`34px ${YAZI}`;g.fillText('aşağı kaydır',cx,cy);
